@@ -53,6 +53,7 @@
 		modelName: string | undefined;
 		thinkingLevels: ThinkingLevels | undefined;
 		onCompact: () => void;
+		isCompacting: boolean;
 		handleSubmit: (images?: { data: string; filename: string }[]) => void;
 		stopCompletion: () => void;
 		scrollToBottom: (shouldForceScroll: boolean) => void;
@@ -64,6 +65,7 @@
 		modelName = $bindable(),
 		thinkingLevels,
 		onCompact,
+		isCompacting,
 		handleSubmit,
 		stopCompletion,
 		scrollToBottom
@@ -325,7 +327,7 @@
 
 <div class="prompt-editor {editor.isCodeEditor ? 'prompt-editor--fullscreen' : ''}">
 	<div class="prompt-editor__form">
-		<ContextUsage {session} {onCompact} />
+		<ContextUsage {session} {onCompact} {isCompacting} />
 		<div class="prompt-editor__project">
 			<FieldSelectModel isLabelVisible={false} bind:value={modelName} />
 			<ReasoningSelect model={session.model} levels={thinkingLevels} />

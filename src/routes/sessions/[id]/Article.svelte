@@ -4,6 +4,7 @@
 		Brain,
 		ChevronDown,
 		ChevronUp,
+		History,
 		Pencil,
 		RefreshCw,
 		Trash2
@@ -28,6 +29,7 @@
 		message,
 		retryIndex = undefined,
 		handleRetry = undefined,
+		handleRestore = undefined,
 		handleEditMessage = undefined,
 		handleDeleteAttachment = undefined,
 		isStreamingArticle = false,
@@ -37,6 +39,7 @@
 		message: Message;
 		retryIndex?: number;
 		handleRetry?: (index: number) => void;
+		handleRestore?: () => void;
 		handleEditMessage?: (message: Message) => void;
 		handleDeleteAttachment?: (message: Message) => void;
 		isStreamingArticle?: boolean;
@@ -120,18 +123,30 @@
 	</article>
 {:else if message.metadata?.isCompaction}
 	<article class="compaction" data-testid="compaction-summary">
-		<button
-			class="compaction__header"
-			onclick={() => (isCompactionSummaryVisible = !isCompactionSummaryVisible)}
-		>
-			<Archive class="base-icon" />
-			<span>{m.compactionSummaryMarker({ count: message.metadata?.compactedMessages ?? 0 })}</span>
-			{#if isCompactionSummaryVisible}
-				<ChevronUp class="base-icon" />
-			{:else}
-				<ChevronDown class="base-icon" />
+		<div class="compaction__header">
+			<button
+				class="compaction__toggle"
+				onclick={() => (isCompactionSummaryVisible = !isCompactionSummaryVisible)}
+			>
+				<Archive class="base-icon" />
+				<span>{m.compactionSummaryMarker({ count: message.metadata?.compactedMessages ?? 0 })}</span
+				>
+				{#if isCompactionSummaryVisible}
+					<ChevronUp class="base-icon" />
+				{:else}
+					<ChevronDown class="base-icon" />
+				{/if}
+			</button>
+			{#if handleRestore}
+				<Button
+					title={m.compactionRestore()}
+					variant="icon"
+					onclick={() => handleRestore && handleRestore()}
+				>
+					<History class="base-icon" />
+				</Button>
 			{/if}
-		</button>
+		</div>
 		{#if isCompactionSummaryVisible && message.content}
 			<div class="compaction__content" transition:slide={{ easing: quadInOut, duration: 200 }}>
 				<Markdown markdown={message.content} />
@@ -225,6 +240,10 @@
 	}
 
 	.compaction__header {
+		@apply flex w-full items-center justify-between gap-2;
+	}
+
+	.compaction__toggle {
 		@apply flex w-full cursor-pointer items-center gap-2 text-left text-xs font-bold text-muted;
 		@apply hover:text-active;
 	}

@@ -1,7 +1,13 @@
 <script lang="ts">
 	import EmptyMessage from '#lib/components/EmptyMessage.svelte';
 	import { m } from '#lib/paraglide/messages.js';
-	import { saveSession, type Editor, type Message, type Session } from '#lib/sessions.js';
+	import {
+		saveSession,
+		type CompactionState,
+		type Editor,
+		type Message,
+		type Session
+	} from '#lib/sessions.js';
 
 	import Article from './Article.svelte';
 
@@ -12,6 +18,45 @@
 	}
 
 	let { session = $bindable(), editor = $bindable(), handleRetry }: Props = $props();
+
+	interface DisplayEntry {
+		key: string;
+		message: Message;
+		retryIndex?: number;
+	}
+
+	function toSummaryMessage(state: CompactionState): Message {
+		return {
+			role: 'system',
+			content: state.summary,
+			metadata: {
+				createdAt: state.createdAt,
+				isCompaction: true,
+				compactedMessages: state.compactedMessages
+			}
+		};
+	}
+
+	// The compaction summary is rendered as a synthetic entry in front of the
+	// canonical messages after the boundary; the canonical history itself is
+	// never modified.
+	const displayEntries = $derived.by(() => {
+		const state = session.compactionState;
+		const boundary = state && state.summary ? state.boundaryIndex : 0;
+		const entries: DisplayEntry[] = [];
+		if (boundary > 0) {
+			entries.push({ key: 'compaction', message: toSummaryMessage(state!) });
+		}
+		session.messages.forEach((message, i) => {
+			if (i < boundary) return;
+			entries.push({
+				key: String(i),
+				message,
+				retryIndex: ['assistant', 'system'].includes(message.role) ? i : undefined
+			});
+		});
+		return entries;
+	});
 
 	function handleEditMessage(message: Message) {
 		editor.messageIndexToEdit = session.messages.findIndex((m) => m === message);
@@ -30,20 +75,26 @@
 		session.messages = session.messages.filter((m) => m !== message);
 		saveSession(session);
 	}
+
+	function handleRestoreFullHistory() {
+		session.compactionState = undefined;
+		saveSession(session);
+	}
 </script>
 
 {#if editor.isNewSession}
 	<EmptyMessage>{m.writePromptToStart()}</EmptyMessage>
 {/if}
 
-{#each session.messages as message, i (session.id + i)}
-	{#key message.role}
+{#each displayEntries as entry (session.id + entry.key)}
+	{#key entry.message.role}
 		<Article
-			{message}
-			retryIndex={['assistant', 'system'].includes(message.role) ? i : undefined}
+			message={entry.message}
+			retryIndex={entry.retryIndex}
 			{handleRetry}
-			handleEditMessage={() => handleEditMessage(message)}
-			handleDeleteAttachment={() => handleDeleteAttachment(message)}
+			handleRestore={entry.key === 'compaction' ? handleRestoreFullHistory : undefined}
+			handleEditMessage={() => handleEditMessage(entry.message)}
+			handleDeleteAttachment={() => handleDeleteAttachment(entry.message)}
 		/>
 	{/key}
 {/each}

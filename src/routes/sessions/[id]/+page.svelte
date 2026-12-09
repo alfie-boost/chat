@@ -7,7 +7,13 @@
 	import { type ChatRequest, type ChatStrategy, type ChatUsage } from '#lib/chat/index.js';
 	import { OllamaStrategy, type ModelDetails } from '#lib/chat/ollama.js';
 	import { OpenAIStrategy } from '#lib/chat/openai.js';
-	import { compactMessages, probeContextLength, shouldAutoCompact } from '#lib/compaction.js';
+	import {
+		compactMessages,
+		getWorkingMessages,
+		normalizeCompactionState,
+		probeContextLength,
+		shouldAutoCompact
+	} from '#lib/compaction.js';
 	import Button from '#lib/components/Button.svelte';
 	import ButtonCopy from '#lib/components/ButtonCopy.svelte';
 	import ButtonDelete from '#lib/components/ButtonDelete.svelte';
@@ -168,7 +174,7 @@
 		if (images && images.length) message.images = images;
 		session.messages = [...session.messages, message];
 		await scrollToBottom(true); // Force scroll after submitting prompt
-		await handleCompletion(session.messages);
+		await handleCompletion(getWorkingMessages(session));
 	}
 
 	async function handleSubmitEditMessage(images?: { data: string; filename: string }[]) {
@@ -184,11 +190,12 @@
 
 		// Remove all messages after the edited message
 		session.messages = session.messages.slice(0, editor.messageIndexToEdit + 1);
+		session.compactionState = normalizeCompactionState(session);
 
 		editor.messageIndexToEdit = null;
 		editor.prompt = '';
 
-		await handleCompletion(session.messages);
+		await handleCompletion(getWorkingMessages(session));
 	}
 
 	function handleSubmit(images?: { data: string; filename: string }[]) {
@@ -205,11 +212,12 @@
 	async function handleRetry(index: number) {
 		// Remove all the messages after the index
 		session.messages = session.messages.slice(0, index);
+		session.compactionState = normalizeCompactionState(session);
 
 		const mostRecentUserMessage = session.messages.filter((m) => m.role === 'user').at(-1);
 		if (!mostRecentUserMessage) throw new Error('No user message to retry');
 
-		await handleCompletion(session.messages);
+		await handleCompletion(getWorkingMessages(session));
 	}
 
 	async function handleCompletion(messages: Message[]) {
@@ -368,22 +376,29 @@
 		editor.shouldFocusTextarea = true;
 	}
 
+	let isCompacting = $state(false);
+
 	async function compactNow() {
-		if (!session.model?.name) return;
+		if (!session.model?.name || isCompacting) return;
+		isCompacting = true;
 		try {
-			const messages = await compactMessages(session, $settingsStore);
-			if (!messages) {
+			const state = await compactMessages(session, $settingsStore);
+			if (!state) {
 				toast.info(m.compactionNothingToCompact());
 				return;
 			}
-			session.messages = messages;
+			// Canonical history stays intact; only the boundary + summary move.
+			session.compactionState = state;
 			session.updatedAt = new Date().toISOString();
 			saveSession(session);
 			toast.success(m.compactionDone());
 		} catch (error) {
+			console.error('Compaction failed', error);
 			toast.error(m.compactionFailed(), {
 				description: error instanceof Error ? error.message : String(error)
 			});
+		} finally {
+			isCompacting = false;
 		}
 	}
 
@@ -444,6 +459,7 @@
 		bind:modelName
 		thinkingLevels={modelDetails?.thinking}
 		onCompact={compactNow}
+		{isCompacting}
 		{handleSubmit}
 		{stopCompletion}
 		{scrollToBottom}

@@ -1,9 +1,12 @@
 // Context accounting and compaction for sessions.
 //
-// Usage is measured from the last assistant response's real token counts
-// (`metadata.tokens.promptTokens`) when available, and estimated from message
-// lengths otherwise. Compaction summarizes everything except the most recent
-// messages into a single system message.
+// Compaction is non-destructive (Cline-style): the session's canonical
+// `messages` array is never modified. Instead a compaction state records a
+// summary and the boundary index it covers; `getWorkingMessages` derives the
+// messages actually sent to the model (synthetic summary + messages after the
+// boundary). Usage is measured from the last assistant response's real token
+// counts (`metadata.tokens.promptTokens`) when available, and estimated from
+// message lengths otherwise.
 
 import { get } from 'svelte/store';
 
@@ -13,7 +16,7 @@ import { OpenAIStrategy } from '#lib/chat/openai.js';
 import { ConnectionType, type Server } from '#lib/connections.js';
 import { serversStore, settingsStore } from '#lib/localStorage.js';
 import { m } from '#lib/paraglide/messages.js';
-import type { Message, Session } from '#lib/sessions.js';
+import type { CompactionState, Message, Session } from '#lib/sessions.js';
 import { DEFAULT_SETTINGS, type CompactionSettings, type Settings } from '#lib/settings.js';
 
 export const DEFAULT_COMPACTION_PROMPT = DEFAULT_SETTINGS.compaction.prompt;
@@ -119,30 +122,65 @@ export interface ContextUsage {
 	measured: boolean;
 }
 
+/**
+ * Returns the session's compaction state when it is still valid for the
+ * current canonical messages, or `undefined` when it should be ignored
+ * (missing summary, or a boundary that no longer points inside the history,
+ * e.g. after messages were edited or deleted away).
+ */
+export function normalizeCompactionState(session: Session): CompactionState | undefined {
+	const state = session.compactionState;
+	if (!state) return undefined;
+	if (!state.summary?.trim()) return undefined;
+	if (!Number.isInteger(state.boundaryIndex)) return undefined;
+	if (state.boundaryIndex < 2 || state.boundaryIndex > session.messages.length) return undefined;
+	return state;
+}
+
+/**
+ * The messages that actually get sent to the model: a synthetic compaction
+ * summary message followed by the canonical messages after the compaction
+ * boundary. The canonical history itself is never touched.
+ */
+export function getWorkingMessages(session: Session): Message[] {
+	const state = normalizeCompactionState(session);
+	if (!state) return [...session.messages];
+
+	const summaryMessage: Message = {
+		role: 'system',
+		content: state.summary,
+		metadata: {
+			createdAt: state.createdAt,
+			isCompaction: true,
+			compactedMessages: state.compactedMessages
+		}
+	};
+	return [summaryMessage, ...session.messages.slice(state.boundaryIndex)];
+}
+
 export function getContextUsage(session: Session, settings?: Settings): ContextUsage {
 	const global = settings ?? get(settingsStore);
 	const limit = getContextLimit(session, global);
+	const state = normalizeCompactionState(session);
+	const messages = getWorkingMessages(session);
 
 	// Prefer the real prompt token count of the last completed response, but
 	// only if it was measured after the most recent compaction: earlier counts
 	// reflect the pre-compaction prompt and would keep the bar stuck at the
-	// old, larger value.
-	const messages = session.messages;
-	let lastCompactionIndex = -1;
-	for (let i = messages.length - 1; i >= 0; i--) {
-		if (messages[i].metadata?.isCompaction) {
-			lastCompactionIndex = i;
-			break;
-		}
-	}
-
+	// old, larger value. The synthetic summary at index 0 has no tokens.
 	let measuredTokens: { promptTokens?: number; completionTokens?: number } | undefined;
-	for (let i = messages.length - 1; i > lastCompactionIndex; i--) {
-		const tokens = messages[i].metadata?.tokens;
-		if (messages[i].role === 'assistant' && tokens?.promptTokens) {
-			measuredTokens = tokens;
+	const startIndex = state ? 1 : 0; // Skip the synthetic summary message
+	for (let i = messages.length - 1; i >= startIndex; i--) {
+		const message = messages[i];
+		if (message.role !== 'assistant') continue;
+		const tokens = message.metadata?.tokens;
+		if (!tokens?.promptTokens) continue;
+		if (state && message.metadata?.createdAt && message.metadata.createdAt < state.createdAt) {
+			// Older than the compaction: any earlier response is too, so stop.
 			break;
 		}
+		measuredTokens = tokens;
+		break;
 	}
 
 	if (measuredTokens?.promptTokens) {
@@ -182,21 +220,29 @@ function getStrategy(server: Server): ChatStrategy | undefined {
 }
 
 /**
- * Compacts a session's messages: everything except the most recent
- * `keepRecentMessages` messages is summarized into one system message.
- * Returns the new message array, or `undefined` when there is nothing to
- * compact. The caller is responsible for assigning the result to
- * `session.messages` and saving.
+ * Compacts the session without touching its canonical history: everything
+ * between the current compaction boundary and the most recent
+ * `keepRecentMessages` messages is summarized, and the returned state points
+ * a new boundary after that range. The prior summary (if any) is included in
+ * the transcript so no information is lost across repeated compactions.
+ * Returns the new `CompactionState`, or `undefined` when there is nothing to
+ * compact. The caller is responsible for assigning it to
+ * `session.compactionState` and saving.
  */
 export async function compactMessages(
 	session: Session,
 	settings?: Settings
-): Promise<Message[] | undefined> {
+): Promise<CompactionState | undefined> {
 	const effective = getEffectiveCompaction(session, settings);
 	const keepCount = Math.max(0, effective.keepRecentMessages);
-	const compacted = session.messages.slice(0, Math.max(0, session.messages.length - keepCount));
+	const state = normalizeCompactionState(session);
+	const boundary = state?.boundaryIndex ?? 0;
+	const messages = session.messages;
 
-	if (compacted.length < 2) return undefined;
+	const uncoveredTail = messages.slice(boundary);
+	const compactedTailCount = uncoveredTail.length - keepCount;
+	if (compactedTailCount < 2) return undefined;
+	const newBoundaryIndex = boundary + compactedTailCount;
 
 	if (!session.model) return undefined;
 	const server = get(serversStore).find((s) => s.id === session.model!.serverId);
@@ -205,35 +251,45 @@ export async function compactMessages(
 	const strategy = getStrategy(server);
 	if (!strategy) throw new Error('Invalid connection type');
 
-	const transcript = compacted.map((message) => `${message.role}: ${message.content}`).join('\n\n');
+	const priorSummary = state?.summary ? `${state.summary}\n\n` : '';
+	const transcript =
+		priorSummary +
+		messages
+			.slice(boundary, newBoundaryIndex)
+			.map((message) => `${message.role}: ${message.content}`)
+			.join('\n\n');
 
 	let summary = '';
-	await strategy.chat(
-		{
-			model: session.model.name,
-			options: session.options,
-			messages: [
-				{ role: 'system', content: effective.prompt || DEFAULT_COMPACTION_PROMPT },
-				{ role: 'user', content: transcript }
-			]
-		},
-		new AbortController().signal,
-		async (chunk) => {
-			if (chunk.content) summary += chunk.content;
-		}
-	);
+	let summaryReasoning = '';
+	const controller = new AbortController();
+	const timeout = setTimeout(() => controller.abort(), 120_000);
+	try {
+		await strategy.chat(
+			{
+				model: session.model.name,
+				options: session.options,
+				messages: [
+					{ role: 'system', content: effective.prompt || DEFAULT_COMPACTION_PROMPT },
+					{ role: 'user', content: transcript }
+				]
+			},
+			controller.signal,
+			async (chunk) => {
+				if (chunk.content) summary += chunk.content;
+				if (chunk.reasoning) summaryReasoning += chunk.reasoning;
+			}
+		);
+	} finally {
+		clearTimeout(timeout);
+	}
 
-	if (!summary.trim()) throw new Error(m.compactionEmptySummary());
+	const summaryText = summary.trim() || summaryReasoning.trim();
+	if (!summaryText) throw new Error(m.compactionEmptySummary());
 
-	const summaryMessage: Message = {
-		role: 'system',
-		content: summary.trim(),
-		metadata: {
-			createdAt: new Date().toISOString(),
-			isCompaction: true,
-			compactedMessages: compacted.length
-		}
+	return {
+		summary: summaryText,
+		boundaryIndex: newBoundaryIndex,
+		compactedMessages: newBoundaryIndex,
+		createdAt: new Date().toISOString()
 	};
-
-	return [summaryMessage, ...session.messages.slice(session.messages.length - keepCount)];
 }
