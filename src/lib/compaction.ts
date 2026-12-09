@@ -123,21 +123,37 @@ export function getContextUsage(session: Session, settings?: Settings): ContextU
 	const global = settings ?? get(settingsStore);
 	const limit = getContextLimit(session, global);
 
-	// Prefer the real prompt token count of the last completed response
-	const lastTokens = [...session.messages]
-		.reverse()
-		.find((message) => message.role === 'assistant' && message.metadata?.tokens?.promptTokens)
-		?.metadata?.tokens;
+	// Prefer the real prompt token count of the last completed response, but
+	// only if it was measured after the most recent compaction: earlier counts
+	// reflect the pre-compaction prompt and would keep the bar stuck at the
+	// old, larger value.
+	const messages = session.messages;
+	let lastCompactionIndex = -1;
+	for (let i = messages.length - 1; i >= 0; i--) {
+		if (messages[i].metadata?.isCompaction) {
+			lastCompactionIndex = i;
+			break;
+		}
+	}
 
-	if (lastTokens?.promptTokens) {
-		const used = lastTokens.promptTokens + (lastTokens.completionTokens ?? 0);
+	let measuredTokens: { promptTokens?: number; completionTokens?: number } | undefined;
+	for (let i = messages.length - 1; i > lastCompactionIndex; i--) {
+		const tokens = messages[i].metadata?.tokens;
+		if (messages[i].role === 'assistant' && tokens?.promptTokens) {
+			measuredTokens = tokens;
+			break;
+		}
+	}
+
+	if (measuredTokens?.promptTokens) {
+		const used = measuredTokens.promptTokens + (measuredTokens.completionTokens ?? 0);
 		return { used, limit, percent: (used / limit) * 100, measured: true };
 	}
 
 	const systemPrompt = session.systemPrompt?.content ?? '';
 	const used =
 		estimateTokens(systemPrompt) +
-		session.messages.reduce((sum, message) => sum + estimateMessageTokens(message), 0);
+		messages.reduce((sum, message) => sum + estimateMessageTokens(message), 0);
 	return { used, limit, percent: (used / limit) * 100, measured: false };
 }
 

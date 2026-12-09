@@ -1,5 +1,13 @@
 <script lang="ts">
-	import { Brain, ChevronDown, ChevronUp, Pencil, RefreshCw, Trash2 } from '@lucide/svelte';
+	import {
+		Archive,
+		Brain,
+		ChevronDown,
+		ChevronUp,
+		Pencil,
+		RefreshCw,
+		Trash2
+	} from '@lucide/svelte';
 	import { quadInOut } from 'svelte/easing';
 	import { slide } from 'svelte/transition';
 
@@ -56,6 +64,7 @@
 	});
 	let isReasoningVisible = $state(false);
 	let userHasInteractedWithToggle = $state(false);
+	let isCompactionSummaryVisible = $state(false);
 
 	function toggleReasoningVisibility() {
 		isReasoningVisible = !isReasoningVisible;
@@ -108,6 +117,26 @@
 				<Trash2 class="base-icon" />
 			</Button>
 		</div>
+	</article>
+{:else if message.metadata?.isCompaction}
+	<article class="compaction" data-testid="compaction-summary">
+		<button
+			class="compaction__header"
+			onclick={() => (isCompactionSummaryVisible = !isCompactionSummaryVisible)}
+		>
+			<Archive class="base-icon" />
+			<span>{m.compactionSummaryMarker({ count: message.metadata?.compactedMessages ?? 0 })}</span>
+			{#if isCompactionSummaryVisible}
+				<ChevronUp class="base-icon" />
+			{:else}
+				<ChevronDown class="base-icon" />
+			{/if}
+		</button>
+		{#if isCompactionSummaryVisible && message.content}
+			<div class="compaction__content" transition:slide={{ easing: quadInOut, duration: 200 }}>
+				<Markdown markdown={message.content} />
+			</div>
+		{/if}
 	</article>
 {:else}
 	<article class="article article--{message.role}">
@@ -189,6 +218,21 @@
 {/if}
 
 <style lang="postcss">
+	.compaction {
+		@apply mx-auto mb-2 w-full max-w-[80ch] rounded-md border border-dashed border-shade-5 bg-shade-2 p-3;
+		@apply md:mb-4 lg:p-4;
+		@apply last:mb-0;
+	}
+
+	.compaction__header {
+		@apply flex w-full cursor-pointer items-center gap-2 text-left text-xs font-bold text-muted;
+		@apply hover:text-active;
+	}
+
+	.compaction__content {
+		@apply mt-2 rounded bg-shade-1 p-3 text-sm;
+	}
+
 	.article {
 		@apply mx-auto mb-2 flex w-full max-w-[80ch] flex-col gap-y-2 rounded-md border border-shade-3 p-3;
 		@apply md:mb-4 md:gap-y-4 md:p-4;

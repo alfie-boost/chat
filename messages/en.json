@@ -38,6 +38,7 @@
 	"compactionNothingToCompact": "Not enough messages to compact",
 	"compactionPercent": "Compact at (% of context)",
 	"compactionPrompt": "Compaction prompt",
+	"compactionSummaryMarker": "Context compacted — {count} earlier messages summarized here",
 	"compactionTrigger": "Trigger",
 	"compactionTriggerPercent": "Percent of context",
 	"compactionTriggerTokens": "Absolute token count",
