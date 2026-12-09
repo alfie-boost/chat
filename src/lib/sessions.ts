@@ -26,6 +26,19 @@ export interface Message {
 	metadata?: MessageMetadata;
 }
 
+/**
+ * Non-destructive compaction state (Cline-style): the canonical `messages`
+ * array is never modified by compaction. Instead this records a summary plus
+ * the boundary index into `messages` that the summary covers; everything from
+ * the boundary on is still sent verbatim.
+ */
+export interface CompactionState {
+	summary: string;
+	boundaryIndex: number;
+	compactedMessages: number;
+	createdAt: string;
+}
+
 export interface Session {
 	id: string;
 	messages: Message[];
@@ -35,6 +48,7 @@ export interface Session {
 	updatedAt?: string;
 	title?: string;
 	compaction?: Partial<CompactionSettings>;
+	compactionState?: CompactionState;
 }
 
 export interface Editor {
