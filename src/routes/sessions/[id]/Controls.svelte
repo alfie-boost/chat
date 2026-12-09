@@ -94,7 +94,7 @@
 
 	<Fieldset>
 		<P><strong>{m.compaction()}</strong></P>
-		<ContextUsage {session} {onCompact} />
+		<ContextUsage {session} {onCompact} isCompacting={false} />
 	</Fieldset>
 
 	{#if isOllamaModel}

@@ -42,6 +42,7 @@
 	"compactionTrigger": "Trigger",
 	"compactionTriggerPercent": "Percent of context",
 	"compactionTriggerTokens": "Absolute token count",
+	"compacting": "Compacting...",
 	"contextApi": "api",
 	"contextDefault": "default",
 	"contextEstimatedTooltip": "usage estimated from message lengths, send a message for exact numbers",

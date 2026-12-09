@@ -12,9 +12,10 @@
 	interface Props {
 		session: Session;
 		onCompact?: () => void;
+		isCompacting?: boolean;
 	}
 
-	let { session, onCompact }: Props = $props();
+	let { session, onCompact, isCompacting = false }: Props = $props();
 
 	const usage = $derived(getContextUsage(session));
 	const isOverThreshold = $derived(shouldAutoCompact(session));
@@ -107,7 +108,14 @@
 			{m.compactionAutoCompact()}
 		</label>
 		{#if onCompact}
-			<Button variant="outline" onclick={onCompact}>{m.compactionCompactNow()}</Button>
+			<Button
+				variant="outline"
+				onclick={onCompact}
+				isLoading={isCompacting}
+				disabled={isCompacting}
+			>
+				{isCompacting ? m.compacting() : m.compactionCompactNow()}
+			</Button>
 		{/if}
 	</div>
 </div>

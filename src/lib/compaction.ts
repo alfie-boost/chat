@@ -208,26 +208,35 @@ export async function compactMessages(
 	const transcript = compacted.map((message) => `${message.role}: ${message.content}`).join('\n\n');
 
 	let summary = '';
-	await strategy.chat(
-		{
-			model: session.model.name,
-			options: session.options,
-			messages: [
-				{ role: 'system', content: effective.prompt || DEFAULT_COMPACTION_PROMPT },
-				{ role: 'user', content: transcript }
-			]
-		},
-		new AbortController().signal,
-		async (chunk) => {
-			if (chunk.content) summary += chunk.content;
-		}
-	);
+	let summaryReasoning = '';
+	const controller = new AbortController();
+	const timeout = setTimeout(() => controller.abort(), 120_000);
+	try {
+		await strategy.chat(
+			{
+				model: session.model.name,
+				options: session.options,
+				messages: [
+					{ role: 'system', content: effective.prompt || DEFAULT_COMPACTION_PROMPT },
+					{ role: 'user', content: transcript }
+				]
+			},
+			controller.signal,
+			async (chunk) => {
+				if (chunk.content) summary += chunk.content;
+				if (chunk.reasoning) summaryReasoning += chunk.reasoning;
+			}
+		);
+	} finally {
+		clearTimeout(timeout);
+	}
 
-	if (!summary.trim()) throw new Error(m.compactionEmptySummary());
+	const summaryText = summary.trim() || summaryReasoning.trim();
+	if (!summaryText) throw new Error(m.compactionEmptySummary());
 
 	const summaryMessage: Message = {
 		role: 'system',
-		content: summary.trim(),
+		content: summaryText,
 		metadata: {
 			createdAt: new Date().toISOString(),
 			isCompaction: true,

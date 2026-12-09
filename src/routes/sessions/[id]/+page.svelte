@@ -368,8 +368,11 @@
 		editor.shouldFocusTextarea = true;
 	}
 
+	let isCompacting = $state(false);
+
 	async function compactNow() {
-		if (!session.model?.name) return;
+		if (!session.model?.name || isCompacting) return;
+		isCompacting = true;
 		try {
 			const messages = await compactMessages(session, $settingsStore);
 			if (!messages) {
@@ -381,9 +384,12 @@
 			saveSession(session);
 			toast.success(m.compactionDone());
 		} catch (error) {
+			console.error('Compaction failed', error);
 			toast.error(m.compactionFailed(), {
 				description: error instanceof Error ? error.message : String(error)
 			});
+		} finally {
+			isCompacting = false;
 		}
 	}
 
@@ -444,6 +450,7 @@
 		bind:modelName
 		thinkingLevels={modelDetails?.thinking}
 		onCompact={compactNow}
+		{isCompacting}
 		{handleSubmit}
 		{stopCompletion}
 		{scrollToBottom}
