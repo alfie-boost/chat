@@ -28,6 +28,7 @@
 	let {
 		message,
 		retryIndex = undefined,
+		isOutOfContext = false,
 		handleRetry = undefined,
 		handleRestore = undefined,
 		handleEditMessage = undefined,
@@ -38,6 +39,7 @@
 	}: {
 		message: Message;
 		retryIndex?: number;
+		isOutOfContext?: boolean;
 		handleRetry?: (index: number) => void;
 		handleRestore?: () => void;
 		handleEditMessage?: (message: Message) => void;
@@ -154,7 +156,7 @@
 		{/if}
 	</article>
 {:else}
-	<article class="article article--{message.role}">
+	<article class="article article--{message.role}" class:article--out-of-context={isOutOfContext}>
 		<nav class="article__nav">
 			<div data-testid="session-role" class="article__role">
 				<Badge>
@@ -261,6 +263,12 @@
 
 	.article--assistant {
 		@apply border-transparent bg-shade-0;
+	}
+
+	/* Messages covered by a compaction summary: kept visible for reference but
+	no longer part of what gets sent to the model */
+	.article--out-of-context {
+		@apply opacity-40 transition-opacity duration-300;
 	}
 
 	.article--reasoning {

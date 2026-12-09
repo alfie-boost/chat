@@ -100,11 +100,20 @@ test.describe('Context compaction', () => {
 
 		await expect(successToast(page)).toBeVisible();
 
-		// The synthetic summary card appears as the highlighted system message
+		// The synthetic summary card appears right after the last compacted message
 		const summaryCard = page.getByTestId('compaction-summary');
 		await expect(summaryCard).toBeVisible();
 		await expect(summaryCard).toContainText(COMPACTION_SUMMARY);
 		await expect(summaryCard).toContainText('4 earlier messages summarized');
+
+		// The compacted messages stay visible (dimmed) for reference
+		await expect(page.getByText('User question number 0')).toBeVisible();
+		await expect(page.getByText('Assistant answer number 0')).toBeVisible();
+		await expect(page.locator('article.article--out-of-context')).toHaveCount(4);
+		// ...while the recent tail is rendered at full opacity
+		await expect(
+			page.locator('article.article--user', { hasText: 'User question number 2' })
+		).not.toHaveClass(/article--out-of-context/);
 
 		// The usage bar switches from the measured pre-compaction count to the
 		// (smaller) working-set estimate
