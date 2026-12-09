@@ -112,7 +112,7 @@
 		</div>
 
 		<footer class="live-voice__footer">
-			<Button variant="outline" onclick={handleEnd} disabled={!liveSession?.isActive}>
+			<Button variant="outline" onclick={handleEnd}>
 				<PhoneOff class="base-icon" />
 				{m.liveModeEnd()}
 			</Button>

@@ -61,6 +61,37 @@ export async function transcribeAudio(blob: Blob): Promise<string> {
 
 let currentAudio: HTMLAudioElement | undefined;
 
+// In-memory cache of synthesized speech, keyed by request, so a response is
+// only sent to the TTS backend once per app session.
+const speechCache = new Map<string, Blob>();
+const SPEECH_CACHE_LIMIT = 50;
+
+function cachedSpeech(
+	baseUrl: string,
+	model: string,
+	voice: string,
+	text: string
+): Blob | undefined {
+	const key = JSON.stringify([baseUrl, model, voice, text]);
+	const blob = speechCache.get(key);
+	if (!blob) return undefined;
+
+	// Refresh insertion order so the oldest entries are evicted first.
+	speechCache.delete(key);
+	speechCache.set(key, blob);
+	return blob;
+}
+
+function rememberSpeech(baseUrl: string, model: string, voice: string, text: string, blob: Blob) {
+	const key = JSON.stringify([baseUrl, model, voice, text]);
+	speechCache.set(key, blob);
+
+	if (speechCache.size > SPEECH_CACHE_LIMIT) {
+		const oldest = speechCache.keys().next().value;
+		if (oldest !== undefined) speechCache.delete(oldest);
+	}
+}
+
 export function isSpeaking(): boolean {
 	return currentAudio !== undefined;
 }
@@ -79,24 +110,34 @@ export async function speak(text: string, onEnded?: () => void): Promise<void> {
 	if (!server) throw new Error('No OpenAI connection available for text-to-speech');
 
 	const { ttsModel, voice } = get(settingsStore).voice ?? {};
-	const response = await fetch(`${server.baseUrl}/audio/speech`, {
-		method: 'POST',
-		headers: { 'Content-Type': 'application/json', ...voiceHeaders(server) },
-		// Only send the fields OpenAI-compatible TTS backends universally accept.
-		// `response_format` and other extras make stricter backends (e.g. CosyVoice)
-		// return 400, and the <audio> element plays whatever format is returned.
-		body: JSON.stringify({
-			model: ttsModel || DEFAULT_TTS_MODEL,
-			voice: voice || DEFAULT_VOICE,
-			input: text
-		})
-	});
+	const model = ttsModel || DEFAULT_TTS_MODEL;
 
-	if (!response.ok) {
-		throw new Error(`Speech synthesis failed: ${await response.text()}`);
+	let blob = cachedSpeech(server.baseUrl, model, voice ?? '', text);
+
+	if (!blob) {
+		const response = await fetch(`${server.baseUrl}/audio/speech`, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json', ...voiceHeaders(server) },
+			// Only send the fields OpenAI-compatible TTS backends universally accept.
+			// `response_format` and other extras make stricter backends (e.g. CosyVoice)
+			// return 400, and the <audio> element plays whatever format is returned.
+			// Omitting `voice` lets the backend apply its own configured default.
+			body: JSON.stringify({
+				model,
+				input: text,
+				...(voice ? { voice } : {})
+			})
+		});
+
+		if (!response.ok) {
+			throw new Error(`Speech synthesis failed: ${await response.text()}`);
+		}
+
+		blob = await response.blob();
+		rememberSpeech(server.baseUrl, model, voice ?? '', text, blob);
 	}
 
-	const url = URL.createObjectURL(await response.blob());
+	const url = URL.createObjectURL(blob);
 	const audio = new Audio(url);
 	currentAudio = audio;
 	audio.onended = () => {
