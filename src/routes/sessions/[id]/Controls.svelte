@@ -1,9 +1,6 @@
 <script lang="ts">
 	import type { ModelParameters } from '#lib/chat/ollama.js';
-	import { getContextLimit } from '#lib/compaction.js';
-	import Button from '#lib/components/Button.svelte';
 	import ContextUsage from '#lib/components/ContextUsage.svelte';
-	import FieldCheckbox from '#lib/components/FieldCheckbox.svelte';
 	import FieldInput from '#lib/components/FieldInput.svelte';
 	import FieldSelect from '#lib/components/FieldSelect.svelte';
 	import Fieldset from '#lib/components/Fieldset.svelte';
@@ -47,26 +44,6 @@
 	}
 
 	let { session = $bindable(), isOllamaModel, modelParameters, onCompact }: Props = $props();
-
-	let contextLength = $state<number | undefined>(session.compaction?.contextLength);
-	let autoCompact = $state(session.compaction?.autoCompact ?? false);
-	let autoCompactInitialized = false;
-
-	$effect(() => {
-		if (contextLength) {
-			session.compaction = { ...session.compaction, contextLength };
-		} else if (session.compaction?.contextLength !== undefined) {
-			delete session.compaction.contextLength;
-		}
-	});
-
-	$effect(() => {
-		if (!autoCompactInitialized) {
-			autoCompactInitialized = true;
-			return;
-		}
-		session.compaction = { ...session.compaction, autoCompact };
-	});
 
 	function placeholder(key: CommonOption): string {
 		return modelParameters?.[key] ?? OLLAMA_DEFAULTS[key];
@@ -117,20 +94,7 @@
 
 	<Fieldset>
 		<P><strong>{m.compaction()}</strong></P>
-		<ContextUsage {session} />
-		<div class="control-inputs">
-			<FieldInput
-				name="compaction-context-length"
-				label={m.contextLength()}
-				type="number"
-				min={512}
-				step={1}
-				placeholder={String(getContextLimit(session))}
-				bind:value={contextLength}
-			/>
-		</div>
-		<FieldCheckbox label={m.compactionAutoCompact()} bind:checked={autoCompact} />
-		<Button variant="outline" onclick={onCompact}>{m.compactionCompactNow()}</Button>
+		<ContextUsage {session} {onCompact} />
 	</Fieldset>
 
 	{#if isOllamaModel}

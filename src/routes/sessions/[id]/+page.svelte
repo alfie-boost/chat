@@ -413,7 +413,7 @@
 		</div>
 	{/if}
 
-	<ContextUsage {session} />
+	<ContextUsage {session} onCompact={compactNow} />
 	<Prompt
 		bind:session
 		bind:editor

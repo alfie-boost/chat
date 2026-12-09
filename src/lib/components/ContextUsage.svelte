@@ -1,46 +1,119 @@
 <script lang="ts">
 	import { formatTokens, getContextUsage, shouldAutoCompact } from '#lib/compaction.js';
+	import Button from '#lib/components/Button.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { Session } from '#lib/sessions.js';
 
 	interface Props {
 		session: Session;
+		onCompact?: () => void;
 	}
 
-	let { session }: Props = $props();
+	let { session, onCompact }: Props = $props();
 
 	const usage = $derived(getContextUsage(session));
 	const isOverThreshold = $derived(shouldAutoCompact(session));
-
-	const barTitle = $derived(
-		`${m.contextUsage()}: ${formatTokens(usage.used)} / ${formatTokens(usage.limit)} (${Math.round(
-			usage.percent
-		)}%)${usage.measured ? '' : ` · ~`}`
+	const isNearFull = $derived(usage.percent >= 95);
+	const isFixed = $derived(session.compaction?.contextLength !== undefined);
+	const percentLabel = $derived(`${Math.round(usage.percent)}%`);
+	const numbersLabel = $derived(
+		`${usage.measured ? '' : '~'}${formatTokens(usage.used)} / ${formatTokens(usage.limit)}`
 	);
+
+	const usageTitle = $derived(
+		usage.measured ? m.contextUsage() : `${m.contextUsage()} — ${m.contextEstimatedTooltip()}`
+	);
+
+	let contextLength = $state<number | undefined>(undefined);
+	let autoCompact = $state(false);
+	let autoCompactInitialized = false;
+	let initializedSessionId: string | undefined;
+
+	// Re-initialize the per-chat overrides when another session is opened
+	$effect(() => {
+		if (initializedSessionId === session.id) return;
+		initializedSessionId = session.id;
+		contextLength = session.compaction?.contextLength;
+		autoCompact = session.compaction?.autoCompact ?? false;
+		autoCompactInitialized = false;
+	});
+
+	$effect(() => {
+		if (contextLength) {
+			session.compaction = { ...session.compaction, contextLength };
+		} else if (session.compaction?.contextLength !== undefined) {
+			delete session.compaction.contextLength;
+		}
+	});
+
+	$effect(() => {
+		if (!autoCompactInitialized) {
+			autoCompactInitialized = true;
+			return;
+		}
+		session.compaction = { ...session.compaction, autoCompact };
+	});
 </script>
 
 <div
 	class="context-usage"
-	class:context-usage--warn={isOverThreshold}
-	title={barTitle}
+	class:context-usage--warn={isOverThreshold && !isNearFull}
+	class:context-usage--danger={isNearFull}
 	data-testid="context-usage"
 >
-	<div class="context-usage__bar">
-		<div
-			class="context-usage__fill"
-			style:width="{Math.min(100, Math.max(2, usage.percent))}%"
-		></div>
+	<div class="context-usage__meter" title={usageTitle}>
+		<span class="context-usage__title">{m.contextUsage()}</span>
+		<div class="context-usage__bar">
+			<div
+				class="context-usage__fill"
+				style:width="{Math.min(100, Math.max(2, usage.percent))}%"
+			></div>
+		</div>
+		<span class="context-usage__numbers">{numbersLabel}</span>
+		<span class="context-usage__percent">{percentLabel}</span>
+		<span
+			class="context-usage__source"
+			title={isFixed ? m.contextLength() : m.compactionDefaultContextLength()}
+		>
+			{isFixed ? m.contextFixed() : m.contextAuto()}
+		</span>
 	</div>
-	<span class="context-usage__label">{formatTokens(usage.used)} / {formatTokens(usage.limit)}</span>
+
+	<div class="context-usage__actions">
+		<input
+			class="context-usage__input"
+			type="number"
+			min={512}
+			step={1}
+			title={m.contextLength()}
+			placeholder={String(usage.limit)}
+			bind:value={contextLength}
+		/>
+		<label class="context-usage__toggle" title={m.compactionAutoCompact()}>
+			<input type="checkbox" bind:checked={autoCompact} />
+			{m.compactionAutoCompact()}
+		</label>
+		{#if onCompact}
+			<Button variant="outline" onclick={onCompact}>{m.compactionCompactNow()}</Button>
+		{/if}
+	</div>
 </div>
 
 <style lang="postcss">
 	.context-usage {
-		@apply mx-4 flex items-center gap-2;
+		@apply mx-4 my-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-md border border-shade-4 px-3 py-2;
+	}
+
+	.context-usage__meter {
+		@apply flex min-w-0 flex-grow items-center gap-2;
+	}
+
+	.context-usage__title {
+		@apply whitespace-nowrap text-xs font-bold;
 	}
 
 	.context-usage__bar {
-		@apply h-1 flex-grow overflow-hidden rounded-full bg-shade-3;
+		@apply h-1.5 min-w-16 max-w-48 flex-grow overflow-hidden rounded-full bg-shade-3;
 	}
 
 	.context-usage__fill {
@@ -51,7 +124,32 @@
 		@apply bg-warning;
 	}
 
-	.context-usage__label {
-		@apply whitespace-nowrap text-xs text-muted;
+	.context-usage--danger .context-usage__fill {
+		@apply bg-negative;
+	}
+
+	.context-usage__numbers {
+		@apply whitespace-nowrap text-xs tabular-nums text-muted;
+	}
+
+	.context-usage__percent {
+		@apply whitespace-nowrap text-xs font-bold tabular-nums;
+	}
+
+	.context-usage__source {
+		@apply whitespace-nowrap rounded border border-shade-4 px-1.5 py-0.5 text-[10px] uppercase text-muted;
+	}
+
+	.context-usage__actions {
+		@apply flex flex-wrap items-center gap-2;
+	}
+
+	.context-usage__input {
+		@apply w-24 rounded-md border border-shade-4 px-2 py-1 text-xs tabular-nums;
+		@apply hover:border-shade-6 focus:border-accent focus:outline-none;
+	}
+
+	.context-usage__toggle {
+		@apply flex cursor-pointer items-center gap-1.5 whitespace-nowrap text-xs;
 	}
 </style>
