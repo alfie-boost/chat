@@ -19,6 +19,11 @@ COPY . .
 # Build the application
 RUN npm run build
 
+# Fail the image build if paraglide compiled no messages (e.g. empty or missing
+# messages/en.json). The app still builds and boots, but every m.*() call throws
+# `(void 0) is not a function` in the browser and pages render empty.
+RUN grep -rq "New session" build/client/_app/immutable/chunks/ || (echo 'Paraglide messages missing from client build' && exit 1)
+
 # Production stage
 # Plain Alpine plus the node binary, without npm, yarn or corepack
 FROM alpine:3.24
