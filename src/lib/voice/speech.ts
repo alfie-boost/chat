@@ -36,13 +36,72 @@ function voiceHeaders(server: Server): HeadersInit {
 	return server.apiKey ? { Authorization: `Bearer ${server.apiKey}` } : {};
 }
 
+// MediaRecorder produces webm/ogg containers that stricter OpenAI-compatible
+// backends reject; WAV/PCM is universally accepted by ASR endpoints.
+async function toWav(blob: Blob): Promise<Blob> {
+	try {
+		const context = new AudioContext();
+		try {
+			const buffer = await context.decodeAudioData(await blob.arrayBuffer());
+			return encodeWav(buffer);
+		} finally {
+			await context.close();
+		}
+	} catch {
+		// Decoding is best-effort; send the original recording if it fails.
+		return blob;
+	}
+}
+
+function encodeWav(buffer: AudioBuffer): Blob {
+	const sampleCount = buffer.length;
+	const channels = buffer.numberOfChannels;
+	const pcm = new Int16Array(sampleCount);
+	for (let i = 0; i < sampleCount; i++) {
+		let sum = 0;
+		for (let channel = 0; channel < channels; channel++) {
+			sum += buffer.getChannelData(channel)[i];
+		}
+		const sample = Math.max(-1, Math.min(1, sum / channels));
+		pcm[i] = sample * 0x7fff;
+	}
+
+	const header = new ArrayBuffer(44);
+	const view = new DataView(header);
+	const writeString = (offset: number, text: string) => {
+		for (let i = 0; i < text.length; i++) view.setUint8(offset + i, text.charCodeAt(i));
+	};
+	writeString(0, 'RIFF');
+	view.setUint32(4, 36 + pcm.byteLength, true);
+	writeString(8, 'WAVE');
+	writeString(12, 'fmt ');
+	view.setUint32(16, 16, true); // PCM chunk size
+	view.setUint16(20, 1, true); // PCM format
+	view.setUint16(22, 1, true); // mono
+	view.setUint32(24, buffer.sampleRate, true);
+	view.setUint32(28, buffer.sampleRate * 2, true); // byte rate
+	view.setUint16(32, 2, true); // block align
+	view.setUint16(34, 16, true); // bits per sample
+	writeString(36, 'data');
+	view.setUint32(40, pcm.byteLength, true);
+
+	return new Blob([header, pcm.buffer], { type: 'audio/wav' });
+}
+
 export async function transcribeAudio(blob: Blob): Promise<string> {
 	const server = getVoiceServer();
 	if (!server) throw new Error('No OpenAI connection available for speech-to-text');
 
 	const { sttModel } = get(settingsStore).voice ?? {};
+	const recording = await toWav(blob);
+	const isWav = recording.type === 'audio/wav';
 	const form = new FormData();
-	form.append('file', new File([blob], 'recording.webm', { type: blob.type || 'audio/webm' }));
+	form.append(
+		'file',
+		new File([recording], isWav ? 'recording.wav' : 'recording.webm', {
+			type: isWav ? 'audio/wav' : blob.type || 'audio/webm'
+		})
+	);
 	// OpenAI's API requires `model`, but stricter OpenAI-compatible backends
 	// configure the transcription model server-side and the field only confuses
 	// them; only send it when explicitly set in the voice settings.
