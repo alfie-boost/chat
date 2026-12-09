@@ -82,11 +82,13 @@ export async function speak(text: string, onEnded?: () => void): Promise<void> {
 	const response = await fetch(`${server.baseUrl}/audio/speech`, {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json', ...voiceHeaders(server) },
+		// Only send the fields OpenAI-compatible TTS backends universally accept.
+		// `response_format` and other extras make stricter backends (e.g. CosyVoice)
+		// return 400, and the <audio> element plays whatever format is returned.
 		body: JSON.stringify({
 			model: ttsModel || DEFAULT_TTS_MODEL,
 			voice: voice || DEFAULT_VOICE,
-			input: text,
-			response_format: 'mp3'
+			input: text
 		})
 	});
 

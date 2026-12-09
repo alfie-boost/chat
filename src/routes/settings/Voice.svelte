@@ -8,7 +8,12 @@
 	import { serversStore, settingsStore } from '#lib/localStorage.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { DEFAULT_VOICE_SETTINGS } from '#lib/settings.js';
-	import { DEFAULT_STT_MODEL, DEFAULT_TTS_MODEL, VOICES } from '#lib/voice/speech.js';
+	import {
+		DEFAULT_STT_MODEL,
+		DEFAULT_TTS_MODEL,
+		DEFAULT_VOICE,
+		VOICES
+	} from '#lib/voice/speech.js';
 
 	const stored = { ...DEFAULT_VOICE_SETTINGS, ...$settingsStore.voice };
 
@@ -68,14 +73,16 @@
 				bind:value={ttsModel}
 				placeholder={DEFAULT_TTS_MODEL}
 			/>
-			<FieldSelect
+			<FieldInput
 				name="tts-voice"
 				label={m.ttsVoice()}
 				bind:value={voiceName}
-				allowClear={false}
-				allowSearch={false}
-				options={VOICES.map((v) => ({ value: v, label: v }))}
+				placeholder={DEFAULT_VOICE}
+				list="tts-voice-options"
 			/>
+			<datalist id="tts-voice-options">
+				{#each VOICES as v (v)}<option value={v} />{/each}
+			</datalist>
 			<FieldInput
 				name="live-model"
 				label={m.liveModel()}
