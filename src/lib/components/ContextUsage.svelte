@@ -45,7 +45,9 @@
 
 	$effect(() => {
 		if (contextLength) {
-			session.compaction = { ...session.compaction, contextLength };
+			if (session.compaction?.contextLength !== contextLength) {
+				session.compaction = { ...session.compaction, contextLength };
+			}
 		} else if (session.compaction?.contextLength !== undefined) {
 			delete session.compaction.contextLength;
 		}
@@ -56,7 +58,9 @@
 			autoCompactInitialized = true;
 			return;
 		}
-		session.compaction = { ...session.compaction, autoCompact };
+		if (session.compaction?.autoCompact !== autoCompact) {
+			session.compaction = { ...session.compaction, autoCompact };
+		}
 	});
 </script>
 
