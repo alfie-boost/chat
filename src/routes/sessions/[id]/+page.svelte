@@ -3,7 +3,7 @@
 	import { toast } from 'svelte-sonner';
 
 	import { beforeNavigate } from '$app/navigation';
-	import { type ChatRequest, type ChatStrategy } from '#lib/chat/index.js';
+	import { type ChatRequest, type ChatStrategy, type ChatUsage } from '#lib/chat/index.js';
 	import { OllamaStrategy, type ModelDetails } from '#lib/chat/ollama.js';
 	import { OpenAIStrategy } from '#lib/chat/openai.js';
 	import Button from '#lib/components/Button.svelte';
@@ -24,6 +24,7 @@
 		type Message
 	} from '#lib/sessions.js';
 	import { Sitemap } from '#lib/sitemap.js';
+	import { speak, stopSpeaking } from '#lib/voice/speech.js';
 
 	import type { PageData } from './$types';
 	import Controls from './Controls.svelte';
@@ -52,6 +53,8 @@
 	let userScrolledUp = $state(false);
 	let shouldConfirmDeletion = $state(false);
 	let modelDetails: ModelDetails | undefined = $state();
+	let completionStartedAt = 0;
+	let completionUsage: ChatUsage | undefined;
 
 	const modelServer = $derived($serversStore.find((s) => s.id === session.model?.serverId));
 	const isOllamaModel = $derived(modelServer?.connectionType === ConnectionType.Ollama);
@@ -121,6 +124,7 @@
 	});
 
 	async function handleSessionChange() {
+		stopSpeaking();
 		session = loadSession(data.id);
 		modelName = session.model?.name || '';
 		editor.view = 'messages';
@@ -129,7 +133,11 @@
 	}
 
 	async function handleSubmitNewMessage(images?: { data: string; filename: string }[]) {
-		const message: Message = { role: 'user', content: editor.prompt };
+		const message: Message = {
+			role: 'user',
+			content: editor.prompt,
+			metadata: { createdAt: new Date().toISOString() }
+		};
 		if (images && images.length) message.images = images;
 		session.messages = [...session.messages, message];
 		await scrollToBottom(true); // Force scroll after submitting prompt
@@ -183,6 +191,8 @@
 		editor.prompt = '';
 		editor.completion = '';
 		editor.reasoning = '';
+		completionStartedAt = Date.now();
+		completionUsage = undefined;
 
 		const server = $serversStore.find((s) => s.id === session.model?.serverId);
 		if (!server) throw new Error('Server not found');
@@ -192,8 +202,10 @@
 			? [session.systemPrompt, ...messages]
 			: messages;
 
-		// Map messages for the chat request, converting images if necessary
-		const chatMessagesForRequest = chatMessages.map((msg) => {
+		// Map messages for the chat request, converting images if necessary.
+		// Metadata is client-side bookkeeping and not part of the API payload.
+		// eslint-disable-next-line @typescript-eslint/no-unused-vars
+		const chatMessagesForRequest = chatMessages.map(({ metadata: _metadata, ...msg }) => {
 			// Ollama expects images as base64 strings without filename
 			const images = msg.images?.map((img) => img.data);
 			return {
@@ -236,9 +248,10 @@
 			await strategy.chat(
 				chatRequest,
 				editor.abortController.signal,
-				async ({ content, reasoning }) => {
+				async ({ content, reasoning, usage }) => {
 					if (reasoning) editor.reasoning += reasoning;
 					if (content) reasoningProcessor.processChunk(content);
+					if (usage) completionUsage = usage;
 					await scrollToBottom();
 				}
 			);
@@ -249,12 +262,23 @@
 			const message: Message = {
 				role: 'assistant',
 				content: editor.completion,
-				reasoning: editor.reasoning
+				reasoning: editor.reasoning,
+				metadata: {
+					createdAt: new Date().toISOString(),
+					duration: Date.now() - completionStartedAt,
+					tokens: completionUsage
+				}
 			};
 
 			session.messages = [...session.messages, message];
 			session.updatedAt = new Date().toISOString();
 			saveSession(session);
+
+			if ($settingsStore.voice?.autoPlay && message.content) {
+				speak(message.content).catch((error) =>
+					toast.error(m.genericError(), { description: error.toString() })
+				);
+			}
 
 			editor.completion = '';
 			editor.reasoning = '';
@@ -276,7 +300,12 @@
 			const message: Message = {
 				role: 'assistant',
 				content: editor.completion || '',
-				reasoning: editor.reasoning || ''
+				reasoning: editor.reasoning || '',
+				metadata: {
+					createdAt: new Date().toISOString(),
+					duration: completionStartedAt ? Date.now() - completionStartedAt : undefined,
+					tokens: completionUsage
+				}
 			};
 			session.messages = [...session.messages, message];
 			session.updatedAt = new Date().toISOString();
