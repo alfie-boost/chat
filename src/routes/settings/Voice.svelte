@@ -81,7 +81,7 @@
 				list="tts-voice-options"
 			/>
 			<datalist id="tts-voice-options">
-				{#each VOICES as v (v)}<option value={v} />{/each}
+				{#each VOICES as v (v)}<option value={v}></option>{/each}
 			</datalist>
 			<FieldInput
 				name="live-model"
