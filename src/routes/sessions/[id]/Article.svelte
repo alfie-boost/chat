@@ -7,10 +7,12 @@
 	import Button from '#lib/components/Button.svelte';
 	import ButtonCopy from '#lib/components/ButtonCopy.svelte';
 	import { generateNewUrl } from '#lib/components/ButtonNew.js';
+	import ButtonSpeak from '#lib/components/ButtonSpeak.svelte';
 	import Markdown from '#lib/components/Markdown.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { type Message } from '#lib/sessions.js';
 	import { Sitemap } from '#lib/sitemap.js';
+	import { formatDuration, formatTimestampToNow } from '#lib/utils.js';
 
 	import AttachmentImage from './AttachmentImage.svelte';
 
@@ -36,6 +38,22 @@
 
 	const isKnowledgeAttachment = $derived(message.knowledge?.name !== undefined);
 	const isUserRole = $derived(message.role === 'user' && !isKnowledgeAttachment);
+	const isAssistantRole = $derived(message.role === 'assistant' && !isKnowledgeAttachment);
+
+	const metadataSubtitles = $derived.by(() => {
+		const subtitles: string[] = [];
+		const metadata = message.metadata;
+		if (!metadata) return subtitles;
+
+		if (metadata.createdAt) subtitles.push(formatTimestampToNow(metadata.createdAt));
+		if (metadata.duration) subtitles.push(formatDuration(metadata.duration));
+
+		const { promptTokens, completionTokens } = metadata.tokens ?? {};
+		if (promptTokens || completionTokens) {
+			subtitles.push(`↑${promptTokens ?? '–'} ↓${completionTokens ?? '–'}`);
+		}
+		return subtitles;
+	});
 	let isReasoningVisible = $state(false);
 	let userHasInteractedWithToggle = $state(false);
 
@@ -125,6 +143,9 @@
 						<Pencil class="base-icon" />
 					</Button>
 				{/if}
+				{#if isAssistantRole && message.content}
+					<ButtonSpeak text={message.content} />
+				{/if}
 				<ButtonCopy content={message.content} />
 			</div>
 		</nav>
@@ -158,6 +179,11 @@
 					<AttachmentImage dataUrl={`data:image/png;base64,${img.data}`} name={img.filename} />
 				{/each}
 			</div>
+		{/if}
+		{#if metadataSubtitles.length}
+			<p class="article__metadata" data-testid="message-metadata">
+				{metadataSubtitles.join(' • ')}
+			</p>
 		{/if}
 	</article>
 {/if}
@@ -233,5 +259,9 @@
 
 	.article__images {
 		@apply mt-2 flex flex-wrap gap-1;
+	}
+
+	.article__metadata {
+		@apply truncate whitespace-nowrap text-xs text-muted;
 	}
 </style>

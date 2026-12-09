@@ -6,6 +6,7 @@
 	import Interface from './Interface.svelte';
 	import Servers from './Servers.svelte';
 	import Version from './Version.svelte';
+	import Voice from './Voice.svelte';
 </script>
 
 <Head title={m.settings()} />
@@ -15,6 +16,7 @@
 		<Version />
 		<Servers />
 		<Interface />
+		<Voice />
 		<DataManagement />
 	</div>
 </section>

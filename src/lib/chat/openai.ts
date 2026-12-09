@@ -5,7 +5,7 @@ import type {
 	ChatCompletionMessageParam
 } from 'openai/resources/index.mjs';
 
-import type { Server } from '#lib/connections.js';
+import { ConnectionType, type Server } from '#lib/connections.js';
 import type { Model } from '#lib/settings.js';
 
 import type { ChatChunk, ChatRequest, ChatStrategy, Message } from './index';
@@ -72,11 +72,25 @@ export class OpenAIStrategy implements ChatStrategy {
 		const response = await this.openai.chat.completions.create({
 			model: payload.model,
 			messages: formattedMessages,
-			stream: true
+			stream: true,
+			// Only OpenAI itself supports the extra parameter; it adds token usage
+			// to the final chunk of the stream
+			...(this.server.connectionType === ConnectionType.OpenAI
+				? { stream_options: { include_usage: true } }
+				: {})
 		});
 
 		for await (const chunk of response) {
 			if (abortSignal.aborted) break;
+
+			if (chunk.usage) {
+				onChunk({
+					usage: {
+						promptTokens: chunk.usage.prompt_tokens,
+						completionTokens: chunk.usage.completion_tokens
+					}
+				});
+			}
 
 			const delta = chunk.choices[0]?.delta as OpenAICompatibleDelta | undefined;
 			if (!delta) continue;

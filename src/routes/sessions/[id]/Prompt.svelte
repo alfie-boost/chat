@@ -1,5 +1,13 @@
 <script lang="ts">
-	import { Brain, CircleStop, Image, LoaderCircle, UnfoldVertical } from '@lucide/svelte';
+	import {
+		Brain,
+		CircleStop,
+		Image,
+		LoaderCircle,
+		Mic,
+		Radio,
+		UnfoldVertical
+	} from '@lucide/svelte';
 	import MessageSquareText from '@lucide/svelte/icons/message-square-text';
 	import Settings_2 from '@lucide/svelte/icons/settings-2';
 	import Trash_2 from '@lucide/svelte/icons/trash-2';
@@ -12,13 +20,15 @@
 	import FieldSelectModel from '#lib/components/FieldSelectModel.svelte';
 	import FieldTextEditor from '#lib/components/FieldTextEditor.svelte';
 	import { loadKnowledge, type Knowledge } from '#lib/knowledge.js';
-	import { knowledgeStore } from '#lib/localStorage.js';
+	import { knowledgeStore, settingsStore } from '#lib/localStorage.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { Editor, Message, Session } from '#lib/sessions.js';
 	import { generateRandomId } from '#lib/utils.js';
+	import { transcribeAudio } from '#lib/voice/speech.js';
 
 	import AttachmentImage from './AttachmentImage.svelte';
 	import KnowledgeSelect from './KnowledgeSelect.svelte';
+	import LiveVoice from './LiveVoice.svelte';
 	import ReasoningSelect from './ReasoningSelect.svelte';
 
 	type KnowledgeAttachment = {
@@ -57,6 +67,11 @@
 	}: Props = $props();
 
 	let attachments: Attachment[] = $state([]);
+	let isRecording = $state(false);
+	let isTranscribing = $state(false);
+	let isLiveModeOpen = $state(false);
+	let mediaRecorder: MediaRecorder | undefined;
+	let recordedChunks: Blob[] = [];
 
 	$effect(() => {
 		if (attachments.length) scrollToBottom(true);
@@ -80,6 +95,54 @@
 
 	function switchToControls() {
 		editor.view = 'controls';
+	}
+
+	function handleVoiceRecordClick() {
+		if (isRecording) {
+			mediaRecorder?.stop();
+			return;
+		}
+
+		navigator.mediaDevices
+			.getUserMedia({ audio: true })
+			.then((stream) => {
+				recordedChunks = [];
+				mediaRecorder = new MediaRecorder(stream);
+				mediaRecorder.ondataavailable = (event) => {
+					if (event.data.size) recordedChunks.push(event.data);
+				};
+				mediaRecorder.onstop = () => {
+					stream.getTracks().forEach((track) => track.stop());
+					isRecording = false;
+					handleRecordingComplete(new Blob(recordedChunks, { type: mediaRecorder?.mimeType }));
+				};
+				mediaRecorder.start();
+				isRecording = true;
+			})
+			.catch(() => {
+				toast.error(m.genericError(), { description: m.microphoneAccessDenied() });
+			});
+	}
+
+	async function handleRecordingComplete(blob: Blob) {
+		// Ignore accidental taps that didn't capture anything audible
+		if (blob.size < 2048) return;
+
+		isTranscribing = true;
+		try {
+			const text = await transcribeAudio(blob);
+			if (text) {
+				editor.prompt = editor.prompt ? `${editor.prompt} ${text}` : text;
+				editor.shouldFocusTextarea = true;
+				if ($settingsStore.voice?.autoSubmit) submit();
+			}
+		} catch (error) {
+			toast.error(m.genericError(), {
+				description: error instanceof Error ? error.message : String(error)
+			});
+		} finally {
+			isTranscribing = false;
+		}
 	}
 
 	function handleKeyDown(event: KeyboardEvent) {
@@ -380,6 +443,29 @@
 				>
 					<Image class="base-icon" />
 				</Button>
+				<Button
+					variant="outline"
+					onclick={handleVoiceRecordClick}
+					data-testid="voice-record"
+					title={isRecording ? m.stopRecording() : m.recordVoice()}
+					isActive={isRecording}
+				>
+					{#if isTranscribing}
+						<LoaderCircle class="base-icon animate-spin" />
+					{:else if isRecording}
+						<span class="prompt-editor__recording"><Mic class="base-icon animate-pulse" /></span>
+					{:else}
+						<Mic class="base-icon" />
+					{/if}
+				</Button>
+				<Button
+					variant="outline"
+					onclick={() => (isLiveModeOpen = true)}
+					data-testid="live-mode"
+					title={m.liveMode()}
+				>
+					<Radio class="base-icon" />
+				</Button>
 			</div>
 
 			<div class="prompt-editor__submit">
@@ -428,6 +514,10 @@
 		</nav>
 	</div>
 </div>
+
+{#if isLiveModeOpen}
+	<LiveVoice instructions={session.systemPrompt.content} onClose={() => (isLiveModeOpen = false)} />
+{/if}
 
 <style lang="postcss">
 	.prompt-editor {
@@ -517,6 +607,10 @@
 
 	.attachments-toolbar {
 		@apply flex h-full gap-x-1;
+	}
+
+	.prompt-editor__recording {
+		@apply text-red-500;
 	}
 
 	.attachments {

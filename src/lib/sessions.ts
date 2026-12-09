@@ -8,6 +8,12 @@ import type { Knowledge } from './knowledge';
 import type { Model } from './settings';
 import { formatTimestampToNow } from './utils';
 
+export interface MessageMetadata {
+	createdAt?: string;
+	duration?: number;
+	tokens?: { promptTokens?: number; completionTokens?: number };
+}
+
 export interface Message {
 	role: 'user' | 'assistant' | 'system';
 	content: string;
@@ -15,6 +21,7 @@ export interface Message {
 	context?: number[];
 	reasoning?: string;
 	images?: { data: string; filename: string }[]; // Store image data and filename
+	metadata?: MessageMetadata;
 }
 
 export interface Session {

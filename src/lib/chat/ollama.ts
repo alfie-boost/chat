@@ -109,6 +109,16 @@ export class OllamaStrategy implements ChatStrategy {
 
 		const { content, thinking } = chatResponse.message ?? {};
 		if (content || thinking) onChunk({ content, reasoning: thinking });
+
+		// The final line reports token counts for the whole exchange
+		if (chatResponse.eval_count || chatResponse.prompt_eval_count) {
+			onChunk({
+				usage: {
+					promptTokens: chatResponse.prompt_eval_count,
+					completionTokens: chatResponse.eval_count
+				}
+			});
+		}
 	}
 
 	async getModels(): Promise<Model[]> {

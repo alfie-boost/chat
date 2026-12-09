@@ -20,9 +20,15 @@ export interface ChatRequest {
 	think?: ThinkLevel;
 }
 
+export interface ChatUsage {
+	promptTokens?: number;
+	completionTokens?: number;
+}
+
 export interface ChatChunk {
 	content?: string;
 	reasoning?: string;
+	usage?: ChatUsage;
 }
 
 export interface ChatStrategy {

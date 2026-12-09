@@ -8,6 +8,14 @@ export function getUpdatedAtDate() {
 	return new Date().toISOString();
 }
 
+export function formatDuration(durationMs: number) {
+	if (durationMs < 1000) return `${durationMs}ms`;
+	if (durationMs < 60 * 1000) return `${(durationMs / 1000).toFixed(1)}s`;
+	const minutes = Math.floor(durationMs / (60 * 1000));
+	const seconds = Math.round((durationMs % (60 * 1000)) / 1000);
+	return `${minutes}m ${seconds}s`;
+}
+
 // Largest unit first, so a timestamp is described in the biggest unit it spans
 const RELATIVE_TIME_UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
 	['year', 60 * 60 * 24 * 365],
