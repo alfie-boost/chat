@@ -42,6 +42,76 @@ export function getContextLimit(session: Session, settings?: Settings): number {
 	return model?.contextLength ?? global.compaction.defaultContextLength;
 }
 
+export type ContextLimitSource = 'fixed' | 'api' | 'default';
+
+export function getContextLimitSource(session: Session, settings?: Settings): ContextLimitSource {
+	const global = settings ?? get(settingsStore);
+	if (session.compaction?.contextLength) return 'fixed';
+	const model = global.models.find((m) => m.name === session.model?.name);
+	if (model?.contextLength) return 'api';
+	return 'default';
+}
+
+// OpenAI's API spec has no context-size field, but several compatible
+// backends add one to `/v1/models` entries.
+const OPENAI_CONTEXT_FIELDS = [
+	'context_length',
+	'max_context_length',
+	'max_model_len',
+	'context_window',
+	'context_size'
+];
+
+/**
+ * Best-effort query for the model's context window. Ollama reports it in
+ * `/api/show` (`model_info.<arch>.context_length`); OpenAI-compatible
+ * backends like OpenRouter, LM Studio and vLLM expose it as an extra field
+ * on the `/v1/models` entry. Returns `undefined` when the backend doesn't
+ * report it (plain OpenAI doesn't), in which case the fallback default is used.
+ */
+export async function probeContextLength(
+	server: Server,
+	model: string
+): Promise<number | undefined> {
+	try {
+		if (server.connectionType === ConnectionType.Ollama) {
+			const response = await fetch(`${server.baseUrl}/api/show`, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ model })
+			});
+			if (!response.ok) return undefined;
+			const data = (await response.json()) as { model_info?: Record<string, unknown> };
+			const entry = Object.entries(data.model_info ?? {}).find(([key]) =>
+				key.endsWith('.context_length')
+			);
+			const value = entry?.[1];
+			return typeof value === 'number' && value > 0 ? value : undefined;
+		}
+
+		if (
+			server.connectionType === ConnectionType.OpenAI ||
+			server.connectionType === ConnectionType.OpenAICompatible
+		) {
+			const response = await fetch(`${server.baseUrl}/models`, {
+				headers: server.apiKey ? { Authorization: `Bearer ${server.apiKey}` } : {}
+			});
+			if (!response.ok) return undefined;
+			const data = (await response.json()) as { data?: Record<string, unknown>[] };
+			const entry = (data.data ?? []).find((candidate) => candidate.id === model);
+			if (!entry) return undefined;
+			for (const field of OPENAI_CONTEXT_FIELDS) {
+				const value = entry[field];
+				if (typeof value === 'number' && value > 0) return value;
+			}
+			return undefined;
+		}
+	} catch {
+		return undefined;
+	}
+	return undefined;
+}
+
 export interface ContextUsage {
 	used: number;
 	limit: number;

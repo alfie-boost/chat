@@ -1,16 +1,16 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
 	import { toast } from 'svelte-sonner';
+	import { SvelteSet } from 'svelte/reactivity';
 
 	import { beforeNavigate } from '$app/navigation';
 	import { type ChatRequest, type ChatStrategy, type ChatUsage } from '#lib/chat/index.js';
 	import { OllamaStrategy, type ModelDetails } from '#lib/chat/ollama.js';
 	import { OpenAIStrategy } from '#lib/chat/openai.js';
-	import { compactMessages, shouldAutoCompact } from '#lib/compaction.js';
+	import { compactMessages, probeContextLength, shouldAutoCompact } from '#lib/compaction.js';
 	import Button from '#lib/components/Button.svelte';
 	import ButtonCopy from '#lib/components/ButtonCopy.svelte';
 	import ButtonDelete from '#lib/components/ButtonDelete.svelte';
-	import ContextUsage from '#lib/components/ContextUsage.svelte';
 	import Head from '#lib/components/Head.svelte';
 	import Header from '#lib/components/Header.svelte';
 	import Metadata from '#lib/components/Metadata.svelte';
@@ -55,6 +55,7 @@
 	let userScrolledUp = $state(false);
 	let shouldConfirmDeletion = $state(false);
 	let modelDetails: ModelDetails | undefined = $state();
+	const probedModels = new SvelteSet<string>();
 	let completionStartedAt = 0;
 	let completionUsage: ChatUsage | undefined;
 
@@ -63,6 +64,30 @@
 
 	$effect(() => {
 		if (data.id !== session.id) handleSessionChange();
+	});
+
+	// Ask the backend for the model's context window once (Ollama reports it
+	// via /api/show, OpenAI-compatible backends via extra /models fields) and
+	// cache it on the model so the usage bar can show real percentages.
+	$effect(() => {
+		const name = session.model?.name;
+		const server = modelServer;
+		if (!name || !server) return;
+		if (probedModels.has(name)) return;
+		if ($settingsStore.models.find((candidate) => candidate.name === name)?.contextLength) return;
+		probedModels.add(name);
+		probeContextLength(server, name).then((contextLength) => {
+			if (!contextLength) return;
+			settingsStore.update((current) => {
+				const known = current.models.some((candidate) => candidate.name === name);
+				const models = known
+					? current.models.map((candidate) =>
+							candidate.name === name ? { ...candidate, contextLength } : candidate
+						)
+					: [...current.models, { serverId: server.id, name, contextLength }];
+				return { ...current, models };
+			});
+		});
 	});
 
 	$effect(() => {
@@ -413,12 +438,12 @@
 		</div>
 	{/if}
 
-	<ContextUsage {session} onCompact={compactNow} />
 	<Prompt
 		bind:session
 		bind:editor
 		bind:modelName
 		thinkingLevels={modelDetails?.thinking}
+		onCompact={compactNow}
 		{handleSubmit}
 		{stopCompletion}
 		{scrollToBottom}

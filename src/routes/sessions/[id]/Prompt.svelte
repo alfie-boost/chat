@@ -16,6 +16,7 @@
 	import type { ThinkingLevels } from '#lib/chat/ollama.js';
 	import Button from '#lib/components/Button.svelte';
 	import ButtonSubmit from '#lib/components/ButtonSubmit.svelte';
+	import ContextUsage from '#lib/components/ContextUsage.svelte';
 	import Field from '#lib/components/Field.svelte';
 	import FieldSelectModel from '#lib/components/FieldSelectModel.svelte';
 	import FieldTextEditor from '#lib/components/FieldTextEditor.svelte';
@@ -51,6 +52,7 @@
 		session: Session;
 		modelName: string | undefined;
 		thinkingLevels: ThinkingLevels | undefined;
+		onCompact: () => void;
 		handleSubmit: (images?: { data: string; filename: string }[]) => void;
 		stopCompletion: () => void;
 		scrollToBottom: (shouldForceScroll: boolean) => void;
@@ -61,6 +63,7 @@
 		session = $bindable(),
 		modelName = $bindable(),
 		thinkingLevels,
+		onCompact,
 		handleSubmit,
 		stopCompletion,
 		scrollToBottom
@@ -322,6 +325,7 @@
 
 <div class="prompt-editor {editor.isCodeEditor ? 'prompt-editor--fullscreen' : ''}">
 	<div class="prompt-editor__form">
+		<ContextUsage {session} {onCompact} />
 		<div class="prompt-editor__project">
 			<FieldSelectModel isLabelVisible={false} bind:value={modelName} />
 			<ReasoningSelect model={session.model} levels={thinkingLevels} />

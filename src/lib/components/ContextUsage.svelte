@@ -1,5 +1,10 @@
 <script lang="ts">
-	import { formatTokens, getContextUsage, shouldAutoCompact } from '#lib/compaction.js';
+	import {
+		formatTokens,
+		getContextLimitSource,
+		getContextUsage,
+		shouldAutoCompact
+	} from '#lib/compaction.js';
 	import Button from '#lib/components/Button.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { Session } from '#lib/sessions.js';
@@ -14,7 +19,7 @@
 	const usage = $derived(getContextUsage(session));
 	const isOverThreshold = $derived(shouldAutoCompact(session));
 	const isNearFull = $derived(usage.percent >= 95);
-	const isFixed = $derived(session.compaction?.contextLength !== undefined);
+	const limitSource = $derived(getContextLimitSource(session));
 	const percentLabel = $derived(`${Math.round(usage.percent)}%`);
 	const numbersLabel = $derived(
 		`${usage.measured ? '' : '~'}${formatTokens(usage.used)} / ${formatTokens(usage.limit)}`
@@ -73,9 +78,13 @@
 		<span class="context-usage__percent">{percentLabel}</span>
 		<span
 			class="context-usage__source"
-			title={isFixed ? m.contextLength() : m.compactionDefaultContextLength()}
+			title={limitSource === 'default' ? m.compactionDefaultContextLength() : m.contextLength()}
 		>
-			{isFixed ? m.contextFixed() : m.contextAuto()}
+			{limitSource === 'fixed'
+				? m.contextFixed()
+				: limitSource === 'api'
+					? m.contextApi()
+					: m.contextDefault()}
 		</span>
 	</div>
 
@@ -101,7 +110,8 @@
 
 <style lang="postcss">
 	.context-usage {
-		@apply mx-4 my-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-md border border-shade-4 px-3 py-2;
+		@apply flex flex-col items-stretch gap-2 rounded-md bg-shade-2 px-3 py-2;
+		@apply sm:flex-row sm:items-center sm:justify-between sm:gap-x-4;
 	}
 
 	.context-usage__meter {
@@ -109,11 +119,12 @@
 	}
 
 	.context-usage__title {
-		@apply whitespace-nowrap text-xs font-bold;
+		@apply hidden whitespace-nowrap text-xs font-bold sm:inline;
 	}
 
 	.context-usage__bar {
-		@apply h-1.5 min-w-16 max-w-48 flex-grow overflow-hidden rounded-full bg-shade-3;
+		@apply h-1.5 min-w-12 flex-grow overflow-hidden rounded-full bg-shade-3;
+		@apply sm:max-w-48;
 	}
 
 	.context-usage__fill {
@@ -145,8 +156,9 @@
 	}
 
 	.context-usage__input {
-		@apply w-24 rounded-md border border-shade-4 px-2 py-1 text-xs tabular-nums;
+		@apply w-20 rounded-md border border-shade-4 px-2 py-1 text-xs tabular-nums;
 		@apply hover:border-shade-6 focus:border-accent focus:outline-none;
+		@apply sm:w-24;
 	}
 
 	.context-usage__toggle {
