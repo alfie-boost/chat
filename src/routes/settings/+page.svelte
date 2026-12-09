@@ -5,6 +5,7 @@
 	import DataManagement from './DataManagement.svelte';
 	import Interface from './Interface.svelte';
 	import Servers from './Servers.svelte';
+	import Sync from './Sync.svelte';
 	import Version from './Version.svelte';
 	import Voice from './Voice.svelte';
 </script>
@@ -17,6 +18,7 @@
 		<Servers />
 		<Interface />
 		<Voice />
+		<Sync />
 		<DataManagement />
 	</div>
 </section>

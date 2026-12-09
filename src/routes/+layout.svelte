@@ -16,6 +16,7 @@
 	import { ConnectionType, getDefaultServer } from '#lib/connections.js';
 	import { serversStore, settingsStore, StorageKey } from '#lib/localStorage.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import { initGitSync } from '#lib/sync/git.js';
 	import { checkForUpdates } from '#lib/updates.js';
 
 	let { children }: { children: Snippet } = $props();
@@ -44,6 +45,8 @@
 	});
 
 	onMount(() => {
+		initGitSync();
+
 		// Migrate old server settings to new format
 		const settingsLocalStorage = localStorage.getItem(StorageKey.HollamaPreferences);
 		if (settingsLocalStorage) {
