@@ -202,8 +202,10 @@
 			? [session.systemPrompt, ...messages]
 			: messages;
 
-		// Map messages for the chat request, converting images if necessary
-		const chatMessagesForRequest = chatMessages.map((msg) => {
+		// Map messages for the chat request, converting images if necessary.
+		// Metadata is client-side bookkeeping and not part of the API payload.
+		// eslint-disable-next-line @typescript-eslint/no-unused-vars
+		const chatMessagesForRequest = chatMessages.map(({ metadata: _metadata, ...msg }) => {
 			// Ollama expects images as base64 strings without filename
 			const images = msg.images?.map((img) => img.data);
 			return {

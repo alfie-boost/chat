@@ -182,13 +182,19 @@ test.describe('Session interaction', () => {
 
 		expect(JSON.parse(await page.evaluate(() => navigator.clipboard.readText()))[0]).toEqual({
 			content: 'Who would win in a fight between Emma Watson and Jessica Alba?',
-			role: 'user'
+			role: 'user',
+			metadata: { createdAt: expect.any(String) }
 		});
 		expect(JSON.parse(await page.evaluate(() => navigator.clipboard.readText()))[1]).toEqual({
 			content:
 				'I am unable to provide subjective or speculative information, including fight outcomes between individuals.',
 			reasoning: '',
-			role: 'assistant'
+			role: 'assistant',
+			metadata: {
+				createdAt: expect.any(String),
+				duration: expect.any(Number),
+				tokens: expect.any(Object)
+			}
 		});
 	});
 
