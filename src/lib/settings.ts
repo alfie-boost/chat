@@ -23,6 +23,23 @@ export interface VoiceSettings {
 	autoPlay: boolean;
 }
 
+export type SyncProvider = 'github' | 'gitlab' | 'forgejo' | 'custom';
+
+export interface SyncSettings {
+	enabled: boolean;
+	provider: SyncProvider;
+	repoUrl: string;
+	branch: string;
+	directory: string;
+	token: string;
+	apiBaseUrl?: string;
+	autoSync: boolean;
+	autoSyncDelaySeconds: number;
+	lastSyncedAt?: string;
+	lastPushedSettings?: string;
+	pushedSessions?: Record<string, string>;
+}
+
 export interface Settings {
 	models: Model[];
 	lastUsedModels: Model[];
@@ -34,6 +51,7 @@ export interface Settings {
 	hollamaMetadata: HollamaMetadata;
 	reasoningLevels?: Record<string, ThinkLevel>;
 	voice: VoiceSettings;
+	sync: SyncSettings;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -51,6 +69,16 @@ export const DEFAULT_SETTINGS: Settings = {
 		liveModel: 'gpt-4o-realtime-preview',
 		autoSubmit: false,
 		autoPlay: false
+	},
+	sync: {
+		enabled: false,
+		provider: 'forgejo',
+		repoUrl: '',
+		branch: 'main',
+		directory: 'hollama',
+		token: '',
+		autoSync: false,
+		autoSyncDelaySeconds: 30
 	},
 	hollamaMetadata: {
 		currentVersion: version,
