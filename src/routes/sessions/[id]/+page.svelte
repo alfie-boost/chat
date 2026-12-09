@@ -6,9 +6,11 @@
 	import { type ChatRequest, type ChatStrategy, type ChatUsage } from '#lib/chat/index.js';
 	import { OllamaStrategy, type ModelDetails } from '#lib/chat/ollama.js';
 	import { OpenAIStrategy } from '#lib/chat/openai.js';
+	import { compactMessages, shouldAutoCompact } from '#lib/compaction.js';
 	import Button from '#lib/components/Button.svelte';
 	import ButtonCopy from '#lib/components/ButtonCopy.svelte';
 	import ButtonDelete from '#lib/components/ButtonDelete.svelte';
+	import ContextUsage from '#lib/components/ContextUsage.svelte';
 	import Head from '#lib/components/Head.svelte';
 	import Header from '#lib/components/Header.svelte';
 	import Metadata from '#lib/components/Metadata.svelte';
@@ -274,6 +276,8 @@
 			session.updatedAt = new Date().toISOString();
 			saveSession(session);
 
+			if (shouldAutoCompact(session, $settingsStore)) await compactNow();
+
 			if ($settingsStore.voice?.autoPlay && message.content) {
 				speak(message.content).catch((error) =>
 					toast.error(m.genericError(), { description: error.toString() })
@@ -339,6 +343,25 @@
 		editor.shouldFocusTextarea = true;
 	}
 
+	async function compactNow() {
+		if (!session.model?.name) return;
+		try {
+			const messages = await compactMessages(session, $settingsStore);
+			if (!messages) {
+				toast.info(m.compactionNothingToCompact());
+				return;
+			}
+			session.messages = messages;
+			session.updatedAt = new Date().toISOString();
+			saveSession(session);
+			toast.success(m.compactionDone());
+		} catch (error) {
+			toast.error(m.compactionFailed(), {
+				description: error instanceof Error ? error.message : String(error)
+			});
+		}
+	}
+
 	function handleScroll() {
 		if (!messagesWindow) return;
 		const { scrollTop, scrollHeight, clientHeight } = messagesWindow;
@@ -378,13 +401,19 @@
 	</Header>
 
 	{#if editor.view === 'controls'}
-		<Controls bind:session {isOllamaModel} modelParameters={modelDetails?.parameters} />
+		<Controls
+			bind:session
+			{isOllamaModel}
+			modelParameters={modelDetails?.parameters}
+			onCompact={compactNow}
+		/>
 	{:else}
 		<div class="session__history" bind:this={messagesWindow}>
 			<Messages bind:session bind:editor {handleRetry} />
 		</div>
 	{/if}
 
+	<ContextUsage {session} />
 	<Prompt
 		bind:session
 		bind:editor

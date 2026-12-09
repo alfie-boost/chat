@@ -44,7 +44,7 @@
 		}));
 	});
 
-	const lastSyncedAt = $derived($settingsStore.sync.lastSyncedAt);
+	const lastSyncedAt = $derived($settingsStore.sync?.lastSyncedAt);
 	const isConfigured = $derived(enabled && Boolean(repoUrl.trim() && parseRepoUrl(repoUrl)));
 
 	function formatLastSynced() {

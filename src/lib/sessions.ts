@@ -5,13 +5,15 @@ import { sessionsStore, settingsStore, sortStore } from '#lib/localStorage.js';
 
 import { getLastUsedModels } from './chat';
 import type { Knowledge } from './knowledge';
-import type { Model } from './settings';
+import type { CompactionSettings, Model } from './settings';
 import { formatTimestampToNow } from './utils';
 
 export interface MessageMetadata {
 	createdAt?: string;
 	duration?: number;
 	tokens?: { promptTokens?: number; completionTokens?: number };
+	isCompaction?: boolean;
+	compactedMessages?: number;
 }
 
 export interface Message {
@@ -32,6 +34,7 @@ export interface Session {
 	model?: Model;
 	updatedAt?: string;
 	title?: string;
+	compaction?: Partial<CompactionSettings>;
 }
 
 export interface Editor {

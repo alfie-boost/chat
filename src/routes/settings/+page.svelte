@@ -2,6 +2,7 @@
 	import Head from '#lib/components/Head.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 
+	import Compaction from './Compaction.svelte';
 	import DataManagement from './DataManagement.svelte';
 	import Interface from './Interface.svelte';
 	import Servers from './Servers.svelte';
@@ -18,6 +19,7 @@
 		<Servers />
 		<Interface />
 		<Voice />
+		<Compaction />
 		<Sync />
 		<DataManagement />
 	</div>
