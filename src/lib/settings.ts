@@ -78,7 +78,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	userLanguage: null,
 	sidebarExpanded: true,
 	voice: {
-		sttModel: 'whisper-1',
+		sttModel: '',
 		ttsModel: 'gpt-4o-mini-tts',
 		voice: 'alloy',
 		liveModel: 'gpt-4o-realtime-preview',

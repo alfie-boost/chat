@@ -43,7 +43,11 @@ export async function transcribeAudio(blob: Blob): Promise<string> {
 	const { sttModel } = get(settingsStore).voice ?? {};
 	const form = new FormData();
 	form.append('file', new File([blob], 'recording.webm', { type: blob.type || 'audio/webm' }));
-	form.append('model', sttModel || DEFAULT_STT_MODEL);
+	// OpenAI's API requires `model`, but stricter OpenAI-compatible backends
+	// configure the transcription model server-side and the field only confuses
+	// them; only send it when explicitly set in the voice settings.
+	const model = sttModel?.trim();
+	if (model) form.append('model', model);
 
 	const response = await fetch(`${server.baseUrl}/audio/transcriptions`, {
 		method: 'POST',
