@@ -7,6 +7,7 @@
 	export let disabled: boolean | undefined = false;
 	export let value: string | number | undefined = undefined;
 	export let type: 'text' | 'number' | 'password' = 'text';
+	export let list: string | undefined = undefined;
 
 	// Props for numeric inputs
 	export let min: number | undefined = undefined;
@@ -49,7 +50,7 @@
 			id={name}
 			{disabled}
 			{placeholder}
-			{...{ type }}
+			{...{ type, list }}
 			bind:value
 			on:input
 			on:keyup
