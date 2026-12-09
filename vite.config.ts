@@ -32,10 +32,16 @@ export default defineConfig({
 		paraglideVitePlugin({ project: './project.inlang' })
 	],
 	environments: {
+		client: {
+			// Source maps for client chunks are needed to debug minified browser errors
+			// (e.g. `(void 0) is not a function`) reported against the Docker image.
+			build: { sourcemap: true }
+		},
 		ssr: {
 			// SvelteKit writes server source maps by default. Node ignores them at runtime,
-			// so the Docker image and the desktop app ship without them.
-			build: { sourcemap: !isNodeAdapter },
+			// but they are needed to debug minified client errors (e.g. `(void 0) is not
+			// a function`) reported against the Docker image.
+			build: { sourcemap: true },
 			// Rolldown looks for a tsconfig.json that covers each module, walking up past this
 			// project. Inside another checkout (as in .worktrees/) it reaches that checkout's
 			// tsconfig and fails dev on its unresolved `extends`. Pre-bundled deps don't need one.
