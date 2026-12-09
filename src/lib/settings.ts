@@ -11,6 +11,7 @@ export interface Model {
 	size?: number;
 	parameterSize?: string;
 	modifiedAt?: Date;
+	contextLength?: number;
 }
 
 export interface VoiceSettings {
@@ -21,6 +22,19 @@ export interface VoiceSettings {
 	liveModel: string;
 	autoSubmit: boolean;
 	autoPlay: boolean;
+}
+
+export type CompactionTrigger = 'percent' | 'tokens';
+
+export interface CompactionSettings {
+	contextLength?: number;
+	autoCompact: boolean;
+	trigger: CompactionTrigger;
+	percent: number;
+	maxTokens: number;
+	keepRecentMessages: number;
+	defaultContextLength: number;
+	prompt: string;
 }
 
 export type SyncProvider = 'github' | 'gitlab' | 'forgejo' | 'custom';
@@ -52,6 +66,7 @@ export interface Settings {
 	reasoningLevels?: Record<string, ThinkLevel>;
 	voice: VoiceSettings;
 	sync: SyncSettings;
+	compaction: CompactionSettings;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -79,6 +94,16 @@ export const DEFAULT_SETTINGS: Settings = {
 		token: '',
 		autoSync: false,
 		autoSyncDelaySeconds: 30
+	},
+	compaction: {
+		autoCompact: false,
+		trigger: 'percent',
+		percent: 80,
+		maxTokens: 32000,
+		keepRecentMessages: 4,
+		defaultContextLength: 8192,
+		prompt:
+			'You compress chat history. Summarize the following conversation, preserving all facts, decisions, code snippets, file names and open questions. Be concise but complete. Reply only with the summary.'
 	},
 	hollamaMetadata: {
 		currentVersion: version,

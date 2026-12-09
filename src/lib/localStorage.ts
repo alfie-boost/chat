@@ -9,9 +9,10 @@ import type { Server } from './connections';
 import type { Knowledge } from './knowledge';
 import { DEFAULT_SETTINGS, type Settings } from './settings';
 
-function createLocalStorageStore<T>(key: string, defaultValue: T) {
+function createLocalStorageStore<T>(key: string, defaultValue: T, normalize?: (value: T) => T) {
 	function read(): T {
-		return JSON.parse(localStorage.getItem(key) || 'null') || defaultValue;
+		const value = JSON.parse(localStorage.getItem(key) || 'null') || defaultValue;
+		return normalize ? normalize(value) : value;
 	}
 
 	const store = writable<T>(browser ? read() : defaultValue);
@@ -78,9 +79,22 @@ export enum StorageKey {
 	HollamaKnowledge = `${LOCAL_STORAGE_PREFIX}-knowledge`
 }
 
+// Settings saved before a feature existed miss its key entirely (e.g. `voice`,
+// `sync`, `compaction`), which crashes consumers reading those sections.
+function normalizeSettings(stored: Settings): Settings {
+	return {
+		...DEFAULT_SETTINGS,
+		...stored,
+		voice: { ...DEFAULT_SETTINGS.voice, ...(stored.voice ?? {}) },
+		sync: { ...DEFAULT_SETTINGS.sync, ...(stored.sync ?? {}) },
+		compaction: { ...DEFAULT_SETTINGS.compaction, ...(stored.compaction ?? {}) }
+	};
+}
+
 export const settingsStore = createLocalStorageStore<Settings>(
 	StorageKey.HollamaPreferences,
-	DEFAULT_SETTINGS
+	DEFAULT_SETTINGS,
+	normalizeSettings
 );
 export const serversStore = createLocalStorageStore<Server[]>(StorageKey.HollamaServers, []);
 export const sessionsStore = createLocalStorageStore<Session[]>(StorageKey.HollamaSessions, []);

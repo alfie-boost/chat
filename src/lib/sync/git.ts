@@ -83,7 +83,8 @@ function authHeaders(sync: SyncSettings): HeadersInit {
 	return { Authorization: `token ${sync.token}` };
 }
 
-export function isSyncConfigured(sync: SyncSettings): boolean {
+export function isSyncConfigured(sync: SyncSettings | undefined): boolean {
+	if (!sync) return false;
 	return Boolean(sync.enabled && sync.repoUrl.trim() && parseRepoUrl(sync.repoUrl));
 }
 
