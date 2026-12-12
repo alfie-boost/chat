@@ -21,6 +21,7 @@
 	let sttModel = $state(stored.sttModel);
 	let ttsModel = $state(stored.ttsModel);
 	let voiceName = $state(stored.voice);
+	let design = $state(stored.design ?? '');
 	let liveModel = $state(stored.liveModel);
 	let autoSubmit = $state(stored.autoSubmit);
 	let autoPlay = $state(stored.autoPlay);
@@ -28,7 +29,16 @@
 	$effect(() => {
 		settingsStore.update((settings) => ({
 			...settings,
-			voice: { serverId, sttModel, ttsModel, voice: voiceName, liveModel, autoSubmit, autoPlay }
+			voice: {
+				serverId,
+				sttModel,
+				ttsModel,
+				voice: voiceName,
+				design,
+				liveModel,
+				autoSubmit,
+				autoPlay
+			}
 		}));
 	});
 
@@ -91,6 +101,16 @@
 			/>
 		</div>
 
+		<div class="voice-design">
+			<FieldInput
+				name="voice-design"
+				label={m.voiceDesign()}
+				bind:value={design}
+				placeholder={m.voiceDesignPlaceholder()}
+			/>
+			<p class="voice-design__hint">{m.voiceDesignHint()}</p>
+		</div>
+
 		<div class="voice-toggles">
 			<FieldCheckbox label={m.autoSubmitTranscription()} bind:checked={autoSubmit} />
 			<FieldCheckbox label={m.autoPlayResponses()} bind:checked={autoPlay} />
@@ -101,6 +121,10 @@
 <style lang="postcss">
 	.voice-models {
 		@apply grid gap-x-2 gap-y-0 md:grid-cols-2;
+	}
+
+	.voice-design__hint {
+		@apply mt-1 text-xs text-muted;
 	}
 
 	.voice-toggles {

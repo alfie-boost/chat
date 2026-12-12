@@ -19,6 +19,8 @@ export interface VoiceSettings {
 	sttModel: string;
 	ttsModel: string;
 	voice: string;
+	/** VoxCPM2-style voice design: natural-language description of the voice. */
+	design?: string;
 	liveModel: string;
 	autoSubmit: boolean;
 	autoPlay: boolean;
@@ -81,6 +83,7 @@ export const DEFAULT_SETTINGS: Settings = {
 		sttModel: '',
 		ttsModel: 'gpt-4o-mini-tts',
 		voice: 'alloy',
+		design: '',
 		liveModel: 'gpt-4o-realtime-preview',
 		autoSubmit: false,
 		autoPlay: false
