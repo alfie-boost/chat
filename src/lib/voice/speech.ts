@@ -172,10 +172,17 @@ export async function speak(text: string, onEnded?: () => void): Promise<void> {
 	const server = getVoiceServer();
 	if (!server) throw new Error('No OpenAI connection available for text-to-speech');
 
-	const { ttsModel, voice } = get(settingsStore).voice ?? {};
+	const { ttsModel, voice, design } = get(settingsStore).voice ?? {};
 	const model = ttsModel || DEFAULT_TTS_MODEL;
 
-	let blob = cachedSpeech(server.baseUrl, model, voice ?? '', text);
+	// VoxCPM2-style voice design: a natural-language description prepended in
+	// parentheses (e.g. "(warm female voice)Hello"). Backends without voice
+	// design support would read the instruction aloud, so it is only applied
+	// when explicitly configured.
+	const instruction = design?.trim();
+	const input = instruction ? `(${instruction}) ${text}` : text;
+
+	let blob = cachedSpeech(server.baseUrl, model, voice ?? '', input);
 
 	if (!blob) {
 		const response = await fetch(`${server.baseUrl}/audio/speech`, {
@@ -187,7 +194,7 @@ export async function speak(text: string, onEnded?: () => void): Promise<void> {
 			// Omitting `voice` lets the backend apply its own configured default.
 			body: JSON.stringify({
 				model,
-				input: text,
+				input,
 				...(voice ? { voice } : {})
 			})
 		});
@@ -197,7 +204,7 @@ export async function speak(text: string, onEnded?: () => void): Promise<void> {
 		}
 
 		blob = await response.blob();
-		rememberSpeech(server.baseUrl, model, voice ?? '', text, blob);
+		rememberSpeech(server.baseUrl, model, voice ?? '', input, blob);
 	}
 
 	const url = URL.createObjectURL(blob);
