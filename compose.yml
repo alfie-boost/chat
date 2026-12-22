@@ -1,0 +1,17 @@
+# Simple deployment for rip-chat.
+# The app serves on port 4173; all LLM/TTS/STT endpoints are configured in the UI.
+#
+# Usage:
+#   docker compose up -d           # or: podman compose up -d
+#   docker compose pull && docker compose up -d   # update to latest image
+
+services:
+  rip-chat:
+    image: git.entangle.sh/entangle/rip-chat:latest
+    container_name: rip-chat
+    ports:
+      - '4173:4173'
+    restart: unless-stopped
+    # Uncomment when accessing from a host other than localhost (default allows only 'localhost'):
+    # environment:
+    #   VITE_ALLOWED_HOSTS: '192.168.100.11,your-domain.com'
